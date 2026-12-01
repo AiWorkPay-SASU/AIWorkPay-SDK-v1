@@ -8,7 +8,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from random import random
 from types import TracebackType
-from typing import Any, Callable, Iterator, List, Optional, Type, TypeVar, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Type, TypeVar, Union
 
 import httpx
 
@@ -154,6 +154,9 @@ class AIWorkPay:
         payment_mode: str = "checkout",
         payment_method_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        category: Optional[str] = None,
+        requirements: Optional[Dict[str, Any]] = None,
+        acceptance_criteria: Optional[List[Dict[str, Any]]] = None,
     ) -> CreatedMission:
         """Order a mission.
 
@@ -165,6 +168,10 @@ class AIWorkPay:
         stays the same on every automatic retry, so a retry never creates a second mission. To make a
         retry of **your own** safe too (after a crash, say), pass the same ``idempotency_key``; a
         different request with the same key raises ``IdempotencyKeyReusedError``.
+
+        Order requirements (``category``, ``requirements``, ``acceptance_criteria``) follow the
+        aiworkpay.order.v1 schema: only Payworkers who meet the hard requirements receive the order.
+        Call ``preview_matching`` first to see how many can take it.
 
         Raises:
             ValueError: an argument is invalid (nothing was sent).
@@ -182,6 +189,9 @@ class AIWorkPay:
                 payment_mode=payment_mode,
                 payment_method_id=payment_method_id,
                 idempotency_key=idempotency_key,
+                category=category,
+                requirements=requirements,
+                acceptance_criteria=acceptance_criteria,
             )
         )
 
@@ -267,6 +277,16 @@ class AIWorkPay:
         return self._execute(core.download_proof(mission_id, proof_id, max_bytes))
 
     # ── Account ──────────────────────────────────────────────────────────────
+
+    def preview_matching(
+        self,
+        budget: Union[int, float, str, Decimal],
+        *,
+        category: Optional[str] = None,
+        requirements: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """How many Payworkers can take this order now (counts, scores, exclusion reasons; no identity, no charge)."""
+        return self._execute(core.preview_matching(budget, category, requirements))
 
     def get_account(self) -> Account:
         """Your key, its limits and what it has spent."""

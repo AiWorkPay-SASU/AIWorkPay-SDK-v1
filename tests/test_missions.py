@@ -62,6 +62,53 @@ def test_create_sends_the_documented_body_and_pays_by_checkout(client: AIWorkPay
     assert created.replayed is False
 
 
+def test_order_requirements_are_sent_only_when_given(client: AIWorkPay, api: FakeApi) -> None:
+    import json
+
+    order(client)
+    assert "requirements" not in json.loads(api.sent("POST", "/api/missions")[0].content)
+    requirements = {
+        "devices": [
+            {"kind": "smartphone", "brand": "Samsung", "model": "Galaxy A14", "os": "android", "minOsVersion": "15"}
+        ]
+    }
+    order(
+        client,
+        category="App_Testing",
+        requirements=requirements,
+        acceptance_criteria=[{"id": "shots", "description": "3 captures"}],
+    )
+    body = json.loads(api.sent("POST", "/api/missions")[1].content)
+    assert body["category"] == "app_testing"
+    assert body["requirements"] == requirements
+    assert body["acceptanceCriteria"] == [{"id": "shots", "description": "3 captures"}]
+
+
+def test_invalid_order_fields_are_refused_before_sending(client: AIWorkPay, api: FakeApi) -> None:
+    for kwargs in (
+        {"category": "App Testing!"},
+        {"requirements": ["not", "a", "dict"]},
+        {"acceptance_criteria": [{"id": "x"}]},
+    ):
+        with pytest.raises(ValueError):
+            order(client, **kwargs)
+    assert api.sent("POST", "/api/missions") == []
+
+
+def test_preview_matching(client: AIWorkPay, api: FakeApi) -> None:
+    import json
+
+    preview = client.preview_matching(
+        40, category="app_testing", requirements={"skills": [{"code": "android-testing"}]}
+    )
+    assert preview["compatible"] == 1 and preview["topScores"] == [72]
+    assert json.loads(api.sent("POST", "/api/missions/match-preview")[0].content) == {
+        "budget": 40,
+        "category": "app_testing",
+        "requirements": {"skills": [{"code": "android-testing"}]},
+    }
+
+
 def test_a_date_is_accepted_as_deadline(client: AIWorkPay, api: FakeApi) -> None:
     order(client, deadline=date.today() + timedelta(days=5))
     assert (
