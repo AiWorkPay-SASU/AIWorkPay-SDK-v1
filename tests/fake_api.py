@@ -116,6 +116,17 @@ class FakeApi:
                 },
             )
 
+        if path == "/api/missions/match-preview" and method == "POST":
+            return httpx.Response(
+                200,
+                json={
+                    "available": 3,
+                    "compatible": 1,
+                    "exact": 1,
+                    "topScores": [72],
+                    "exclusions": [{"reason": "device required", "count": 2}],
+                },
+            )
         if path == "/api/account" and method == "GET":
             return need("missions:read") or self._account(key, agent)
         if path == "/api/transactions" and method == "GET":

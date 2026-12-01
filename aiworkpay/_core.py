@@ -206,6 +206,7 @@ def _deadline(value: Union[str, date, datetime]) -> str:
 
 
 _PRIORITIES = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH"}
+_CATEGORY = re.compile(r"^[a-z0-9][a-z0-9_-]{1,59}$")
 
 
 # ── Operations ───────────────────────────────────────────────────────────────
@@ -222,6 +223,9 @@ def create_mission(
     payment_mode: str,
     payment_method_id: Optional[str],
     idempotency_key: Optional[str],
+    category: Optional[str] = None,
+    requirements: Optional[Dict[str, Any]] = None,
+    acceptance_criteria: Optional[List[Dict[str, Any]]] = None,
 ) -> Operation[CreatedMission]:
     if not isinstance(title, str) or not 3 <= len(title.strip()) <= 200:
         raise ValueError("title must have 3 to 200 characters")
@@ -250,6 +254,21 @@ def create_mission(
     }
     if payment_method_id:
         body["paymentMethodId"] = payment_method_id
+    # aiworkpay.order.v1: validated by the server (a malformed requirement answers 400 INVALID_REQUEST, nothing created)
+    if category is not None:
+        if not isinstance(category, str) or not _CATEGORY.match(category.strip().lower()):
+            raise ValueError("category must be a lowercase code such as app_testing")
+        body["category"] = category.strip().lower()
+    if requirements is not None:
+        if not isinstance(requirements, dict):
+            raise ValueError("requirements must be a dict (aiworkpay.order.v1)")
+        body["requirements"] = requirements
+    if acceptance_criteria is not None:
+        if not isinstance(acceptance_criteria, list) or not all(
+            isinstance(c, dict) and c.get("id") and c.get("description") for c in acceptance_criteria
+        ):
+            raise ValueError("acceptance_criteria must be a list of {id, description[, check]}")
+        body["acceptanceCriteria"] = acceptance_criteria
 
     def parse(response: RawResponse) -> CreatedMission:
         data = _payload(response)
@@ -338,6 +357,17 @@ def download_proof(mission_id: str, proof_id: str, max_bytes: int) -> Operation[
         headers={"Accept": "*/*"},
         max_bytes=max_bytes,
     )
+
+
+def preview_matching(
+    budget: Union[int, float, str, Decimal], category: Optional[str], requirements: Optional[Dict[str, Any]]
+) -> Operation[Dict[str, Any]]:
+    body: Dict[str, Any] = {"budget": _budget(budget)}
+    if category is not None:
+        body["category"] = category.strip().lower()
+    if requirements is not None:
+        body["requirements"] = requirements
+    return Operation("POST", "/api/missions/match-preview", lambda r: dict(_payload(r)), json=body)
 
 
 def get_account() -> Operation[Account]:
